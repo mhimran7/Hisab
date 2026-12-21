@@ -120,6 +120,42 @@ jobs:
             echo "WARNING: no KEYSTORE_BASE64 secret; release AAB/APK will be DEBUG-SIGNED and cannot be uploaded to Play Console. See RELEASE.md." | tee -a build.log
           fi
 
+      # Google Sign-In needs the signing SHA-1 added in the Firebase
+      # console (Project settings -> Your apps -> Add fingerprint).
+      # Print both fingerprints into build.log so they are easy to
+      # copy. The debug keystore is created here if missing so the
+      # debug APK Gradle builds uses this exact key.
+      - name: Print signing SHA-1 fingerprints for Firebase
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          {
+            echo "----------------------------------------"
+            echo "SHA-1 FINGERPRINTS FOR FIREBASE (Google Sign-In)"
+            mkdir -p "$HOME/.android"
+            if [ ! -f "$HOME/.android/debug.keystore" ]; then
+              keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1 || true
+            fi
+            echo "DEBUG SHA-1 (test APK; add this one now):"
+            keytool -list -v -keystore "$HOME/.android/debug.keystore" \
+              -alias androiddebugkey -storepass android 2>/dev/null \
+              | grep -i "SHA1:" || echo "  (could not read debug keystore)"
+            if [ -n "$KEYSTORE_PATH" ] && [ -f "$KEYSTORE_PATH" ]; then
+              echo "RELEASE SHA-1 (upload key; add before Play release):"
+              keytool -list -v -keystore "$KEYSTORE_PATH" \
+                -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null \
+                | grep -i "SHA1:" || echo "  (could not read release keystore)"
+            else
+              echo "RELEASE SHA-1: no upload keystore secret yet; add it after creating the keystore (RELEASE.md)."
+            fi
+            echo "Add in Firebase console: Project settings -> Your apps -> HisabNest -> Add fingerprint. Then enable Google in Authentication -> Sign-in method, re-download google-services.json and replace it in the repo root."
+            echo "----------------------------------------"
+          } | tee -a build.log
+
       - name: Build debug APK and run unit tests
         working-directory: _src
         run: |
