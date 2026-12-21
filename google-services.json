@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "111684910737",
+    "project_id": "hisabnest",
+    "storage_bucket": "hisabnest.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:111684910737:android:ef1d99d22b68c0da2d4930",
+        "android_client_info": {
+          "package_name": "com.hisabnest.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5yIMH2ZMAgxlgznxHeRXwtgQiFSWSueY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
