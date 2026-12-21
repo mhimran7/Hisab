@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "111684910737",
+    "project_id": "hisabnest",
+    "storage_bucket": "hisabnest.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:111684910737:android:ef1d99d22b68c0da2d4930",
+        "android_client_info": {
+          "package_name": "com.hisabnest.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "111684910737-2or2e0ie1inr7d4bt4pqtl230v1l5u20.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hisabnest.app",
+            "certificate_hash": "05c23fa51c007b4681f804d60b4d4cc5095b8b7f"
+          }
+        },
+        {
+          "client_id": "111684910737-sp110hjmrl9cljhrmpp9bjeph6rahlmg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5yIMH2ZMAgxlgznxHeRXwtgQiFSWSueY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "111684910737-sp110hjmrl9cljhrmpp9bjeph6rahlmg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
