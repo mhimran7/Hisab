@@ -86,7 +86,7 @@ jobs:
           echo "Using sdkmanager at $SDKMANAGER" | tee -a build.log
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tee -a build.log
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tee -a build.log
           echo "sdk.dir=$SDK_ROOT" > _src/local.properties
 
       - name: Set up Gradle
