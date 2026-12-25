@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Premium glass: layered gradient + soft stroke + top sheen.
+     RemoteViews has no backdrop blur, so the glass feel is baked in. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#233B3D"
+                android:centerColor="#162426"
+                android:endColor="#12181A"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#33524F" />
+        </shape>
+    </item>
+    <item
+        android:height="64dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="23dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#2EFFFFFF"
+                android:endColor="#00000000"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

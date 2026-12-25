@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat parent is required for per-app locales; Compose draws the UI. -->
+    <style name="Theme.HisabNest" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <!-- Transparent bars, no contrast scrim: the opaque page
+             background + aura paint full-window under both bars
+             as one continuous colour. windowDrawsSystemBarBackgrounds
+             is deliberately NOT set false here: combined with the
+             runtime bar style it left black strips above/below
+             the page on the user's phone (video 2026-12-22).
+             MainActivity.enableEdgeToEdge owns the runtime style. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
