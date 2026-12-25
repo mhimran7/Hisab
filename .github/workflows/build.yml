@@ -24,20 +24,22 @@ jobs:
             echo "----------------------------------------"
           } > build.log
 
-      # Source-push model: full project source at repository root
-      # (no project ZIP anymore; an old HisabNest zip in the repo
-      # is ignored). Repo is text-only, so binary artwork and the
-      # fixed public debug key are decoded here, before Gradle.
-      - name: Decode binary assets and debug key
+      # ZIP model: whole project in HisabNestM12.zip at repo root
+      # (exact name). Extract into clean src/ so stale source files
+      # can never linger. google-services.json stays at repo root.
+      - name: Extract HisabNestM12.zip
         run: |
           set -o pipefail
-          mkdir -p app/src/main/res/drawable-nodpi
-          for f in tools/assets/*.b64.txt; do
-            name=$(basename "$f" .b64.txt)
-            grep -v '^#' "$f" | base64 -d > "app/src/main/res/drawable-nodpi/$name"
-          done
-          grep -v '^#' debug.p12.base64.txt | base64 -d > debug.p12
-          ls -lh debug.p12 app/src/main/res/drawable-nodpi/ | tee -a build.log
+          if [ ! -f HisabNestM12.zip ]; then
+            echo "::error::HisabNestM12.zip not found at repository root (exact name required)"
+            exit 1
+          fi
+          rm -rf src
+          mkdir src
+          unzip -q HisabNestM12.zip -d src
+          test -f src/settings.gradle.kts
+          test -f src/debug.p12
+          ls src | tee -a build.log
 
       # M8: Firebase is optional. If google-services.json sits at the
       # repository root, copy it into the app so
@@ -46,7 +48,7 @@ jobs:
       - name: Copy google-services.json if present
         run: |
           if [ -f google-services.json ]; then
-            cp google-services.json app/google-services.json
+            cp google-services.json src/app/google-services.json
             echo "google-services.json found at repository root; Firebase enabled" | tee -a build.log
           else
             echo "No google-services.json at repository root; building offline guest app" | tee -a build.log
@@ -95,7 +97,7 @@ jobs:
           else
             echo "SDK platform/build-tools already installed; skipping download." | tee -a build.log
           fi
-          echo "sdk.dir=$SDK_ROOT" > local.properties
+          echo "sdk.dir=$SDK_ROOT" > src/local.properties
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -143,7 +145,7 @@ jobs:
             echo "SHA-1 FINGERPRINTS FOR FIREBASE (Google Sign-In)"
             mkdir -p "$HOME/.android"
                         echo "DEBUG SHA-1 (test APK; add this one now):"
-            keytool -list -v -keystore "debug.p12" \
+            keytool -list -v -keystore "src/debug.p12" \
               -alias androiddebugkey -storepass android -storetype PKCS12 2>/dev/null \
               | grep -i "SHA1:" || echo "  (could not read debug keystore)"
             if [ -n "$KEYSTORE_PATH" ] && [ -f "$KEYSTORE_PATH" ]; then
@@ -158,30 +160,27 @@ jobs:
             echo "----------------------------------------"
           } | tee -a build.log
 
-      - name: Build debug APK and run unit tests
+      - name: Build debug + release APK/AAB and run unit tests
         run: |
           set -o pipefail
-          gradle assembleDebug testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee -a build.log
+          (cd src && gradle assembleDebug assembleRelease bundleRelease testDebugUnitTest --stacktrace --no-daemon) 2>&1 | tee -a build.log
+          ls -lh src/app/build/outputs/apk/debug/*.apk src/app/build/outputs/apk/release/*.apk src/app/build/outputs/bundle/release/*.aab | tee -a build.log
 
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          path: src/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
 
-
-      - name: Build release AAB and APK
-        run: |
-          set -o pipefail
-          gradle bundleRelease assembleRelease --stacktrace --no-daemon 2>&1 | tee -a build.log
 
       - name: Upload release AAB
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
-          path: app/build/outputs/bundle/release/*.aab
+          path: src/app/build/outputs/bundle/release/*.aab
           if-no-files-found: warn
 
       - name: Upload release APK
@@ -189,7 +188,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: src/app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 
       # Always upload the log, success or failure, so bugs are easy to find
