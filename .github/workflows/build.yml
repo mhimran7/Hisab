@@ -24,29 +24,29 @@ jobs:
             echo "----------------------------------------"
           } > build.log
 
-      - name: Extract project ZIP
+      # Source-push model: full project source at repository root
+      # (no project ZIP anymore; an old HisabNest zip in the repo
+      # is ignored). Repo is text-only, so binary artwork and the
+      # fixed public debug key are decoded here, before Gradle.
+      - name: Decode binary assets and debug key
         run: |
-          ZIP=$(ls -t *.zip 2>/dev/null | head -1)
-          if [ -z "$ZIP" ]; then
-            echo "::error::No project ZIP found at the repository root."
-            exit 1
-          fi
-          echo "Extracting $ZIP" | tee -a build.log
-          mkdir -p _src
-          unzip -q "$ZIP" -d _src
-          if [ ! -f _src/settings.gradle.kts ]; then
-            echo "::error::ZIP root does not contain settings.gradle.kts."
-            exit 1
-          fi
+          set -o pipefail
+          mkdir -p app/src/main/res/drawable-nodpi
+          for f in tools/assets/*.b64.txt; do
+            name=$(basename "$f" .b64.txt)
+            grep -v '^#' "$f" | base64 -d > "app/src/main/res/drawable-nodpi/$name"
+          done
+          grep -v '^#' debug.p12.base64.txt | base64 -d > debug.p12
+          ls -lh debug.p12 app/src/main/res/drawable-nodpi/ | tee -a build.log
 
       # M8: Firebase is optional. If google-services.json sits at the
-      # repository root (next to the ZIP), copy it into the app so
+      # repository root, copy it into the app so
       # Auth/Firestore/FCM/Crashlytics turn on. Without it the build
       # stays a fully offline guest app. See FIREBASE-SETUP.md.
       - name: Copy google-services.json if present
         run: |
           if [ -f google-services.json ]; then
-            cp google-services.json _src/app/google-services.json
+            cp google-services.json app/google-services.json
             echo "google-services.json found at repository root; Firebase enabled" | tee -a build.log
           else
             echo "No google-services.json at repository root; building offline guest app" | tee -a build.log
@@ -84,10 +84,18 @@ jobs:
           fi
           echo "Using SDK at $SDK_ROOT" | tee -a build.log
           echo "Using sdkmanager at $SDKMANAGER" | tee -a build.log
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
-          set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tee -a build.log
-          echo "sdk.dir=$SDK_ROOT" > _src/local.properties
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          MISSING=()
+          [ -d "$SDK_ROOT/platforms/android-36" ] || MISSING+=("platforms;android-36")
+          [ -d "$SDK_ROOT/build-tools/36.0.0" ] || MISSING+=("build-tools;36.0.0")
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "Installing missing SDK packages: ${MISSING[*]}" | tee -a build.log
+            set -o pipefail
+            timeout 600 bash -c 'yes | "$1" --sdk_root="$2" "${@:3}"' _ "$SDKMANAGER" "$SDK_ROOT" "${MISSING[@]}" 2>&1 | tee -a build.log
+          else
+            echo "SDK platform/build-tools already installed; skipping download." | tee -a build.log
+          fi
+          echo "sdk.dir=$SDK_ROOT" > local.properties
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -135,7 +143,7 @@ jobs:
             echo "SHA-1 FINGERPRINTS FOR FIREBASE (Google Sign-In)"
             mkdir -p "$HOME/.android"
                         echo "DEBUG SHA-1 (test APK; add this one now):"
-            keytool -list -v -keystore "_src/debug.p12" \
+            keytool -list -v -keystore "debug.p12" \
               -alias androiddebugkey -storepass android -storetype PKCS12 2>/dev/null \
               | grep -i "SHA1:" || echo "  (could not read debug keystore)"
             if [ -n "$KEYSTORE_PATH" ] && [ -f "$KEYSTORE_PATH" ]; then
@@ -151,31 +159,29 @@ jobs:
           } | tee -a build.log
 
       - name: Build debug APK and run unit tests
-        working-directory: _src
         run: |
           set -o pipefail
-          gradle assembleDebug testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee -a ../build.log
+          gradle assembleDebug testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee -a build.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: _src/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
 
       - name: Build release AAB and APK
-        working-directory: _src
         run: |
           set -o pipefail
-          gradle bundleRelease assembleRelease --stacktrace --no-daemon 2>&1 | tee -a ../build.log
+          gradle bundleRelease assembleRelease --stacktrace --no-daemon 2>&1 | tee -a build.log
 
       - name: Upload release AAB
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
-          path: _src/app/build/outputs/bundle/release/*.aab
+          path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: warn
 
       - name: Upload release APK
@@ -183,7 +189,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
-          path: _src/app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 
       # Always upload the log, success or failure, so bugs are easy to find
@@ -195,3 +201,28 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: warn
+
+      # On failure, publish error lines as annotations so they can
+      # be read without downloading the build-log artifact.
+      - name: Publish error lines
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re
+          try:
+              lines = open('build.log', errors='replace').read().splitlines()
+          except FileNotFoundError:
+              lines = []
+          pat = re.compile(r'(^e: |error:|FAILED|FAILURE:|What went wrong|Execution failed|Unresolved reference|Cannot find symbol|Caused by:|BUILD FAILED)')
+          errs = [l.strip() for l in lines if pat.search(l)]
+          seen = []
+          for l in errs:
+              if l not in seen:
+                  seen.append(l)
+          if not seen:
+              seen = lines[-30:]
+          for i in range(0, min(len(seen), 60), 10):
+              chunk = '\n'.join(seen[i:i+10])
+              chunk = chunk.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::error title=HisabNest build error::{chunk}')
+          PY
